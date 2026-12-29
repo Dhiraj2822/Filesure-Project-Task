@@ -60,6 +60,37 @@ export function formatMoney(
   return `${sign}₹${formatted} ${DISPLAY_UNIT_SHORT[unit]}`;
 }
 
+export interface ProfitOrLossDisplay {
+  kind: 'profit' | 'loss' | 'breakeven' | 'missing';
+  label: string;
+  amount: string;
+  combined: string;
+}
+
+/**
+ * Formats profit/loss in business-friendly terms ("Profit" vs "Loss")
+ * while keeping the underlying numeric value signed for calculations.
+ */
+export function formatProfitOrLoss(
+  amountInr: number | null | undefined,
+  unit: DisplayUnit,
+  options?: { compact?: boolean }
+): ProfitOrLossDisplay {
+  if (amountInr === null || amountInr === undefined || !Number.isFinite(amountInr)) {
+    return { kind: 'missing', label: 'Unavailable', amount: '—', combined: '—' };
+  }
+  if (amountInr < 0) {
+    const amount = formatMoney(Math.abs(amountInr), unit, options);
+    return { kind: 'loss', label: 'Loss', amount, combined: `Loss of ${amount}` };
+  }
+  if (amountInr === 0) {
+    const amount = formatMoney(0, unit, options);
+    return { kind: 'breakeven', label: 'Break-even', amount, combined: amount };
+  }
+  const amount = formatMoney(amountInr, unit, options);
+  return { kind: 'profit', label: 'Profit', amount, combined: `Profit of ${amount}` };
+}
+
 export function formatNumber(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return new Intl.NumberFormat('en-IN').format(value);

@@ -270,6 +270,8 @@ export interface AnomalyItem {
 
 export interface NarrativeResult {
   headline: string;
+  /** Single connected, chronological plain-English paragraph for business owners */
+  storyParagraph: string;
   takeaways: string[];
   yearNotes: Record<string, string>;
 }

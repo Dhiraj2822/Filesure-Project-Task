@@ -17,7 +17,7 @@ const SEVERITY_ORDER: Record<Severity, number> = {
 };
 
 /**
- * Deterministic anomaly and data-quality detector.
+ * Finds issues, missing information, and notable filing patterns in plain business English.
  * Never alters reported values or invents replacement figures.
  */
 export function detectAnomalies(params: {
@@ -31,22 +31,29 @@ export function detectAnomalies(params: {
   const { ingestion, normalized, deduplication, financials, timeline, unit } = params;
   const anomalies: AnomalyItem[] = [];
 
-  // 1. Ingestion validation issues (schema, unsupported forms, bad types)
+  // 1. Input format / missing field notices
   ingestion.issues.forEach((issue, idx) => {
     anomalies.push({
       id: `val-${idx}`,
       category: 'validation',
       severity: issue.severity,
-      title: `Validation issue: ${issue.code.replace(/_/g, ' ').toLowerCase()}`,
+      title:
+        issue.code === 'UNSUPPORTED_FORM'
+          ? 'Unrecognized filing type kept for review'
+          : issue.code === 'MISSING_COMPANY'
+            ? 'Company name was missing in this file'
+            : issue.code === 'EMPTY_FILINGS'
+              ? 'No company filings were found in this file'
+              : 'Some filing details could not be read',
       financialYear: null,
       filingIds: issue.filingId ? [issue.filingId] : [],
       whatHappened: issue.message,
-      howHandled: 'Preserved in the audit trail without crashing the dashboard.',
-      whyHandled: 'Transparent validation prevents silent data loss and surfaces upstream issues.',
+      howHandled: 'Kept the entry visible in the company filings list without changing it.',
+      whyHandled: 'Keeping every record visible prevents important information from being lost.',
     });
   });
 
-  // 2. Date-format & normalization anomalies
+  // 2. Date-format & unit issues
   for (const f of normalized) {
     for (const issue of f.issues) {
       if (issue.code === 'NON_ISO_DATE') {
@@ -54,62 +61,65 @@ export function detectAnomalies(params: {
           id: `date-${f.sourceIndex}`,
           category: 'date-format',
           severity: 'info',
-          title: `Non-standard date format (${f.id ?? 'filing'})`,
+          title: `Date written in a different format (${f.id ?? 'filing'})`,
           financialYear: f.effectiveFinancialYear,
           filingIds: f.id ? [f.id] : [],
-          whatHappened: `Filing ${f.id ?? `#${f.sourceIndex + 1}`} reported date as "${f.rawFiled}" (DD/MM/YYYY) instead of ISO YYYY-MM-DD.`,
-          howHandled: `Parsed into ISO date ${f.filedDate} while preserving the original string "${f.rawFiled}" in the audit trail.`,
-          whyHandled: 'Uniform ISO dates are required for accurate sorting and duplicate detection.',
+          whatHappened: `Filing ${f.id ?? `#${f.sourceIndex + 1}`} listed its date as "${f.rawFiled}".`,
+          howHandled: `Displayed as ${formatDate(f.filedDate)} while keeping the original text "${f.rawFiled}" in the filings list.`,
+          whyHandled: 'Consistent dates are needed to place events in the right order.',
         });
       } else if (issue.code === 'INVALID_DATE' || issue.code === 'UNKNOWN_MONEY_UNIT') {
         anomalies.push({
           id: `norm-${issue.code}-${f.sourceIndex}`,
           category: 'validation',
           severity: issue.severity,
-          title: issue.code === 'INVALID_DATE' ? 'Invalid filing date' : 'Unrecognized monetary unit',
+          title:
+            issue.code === 'INVALID_DATE'
+              ? 'Filing date could not be understood'
+              : 'Financial unit could not be recognized',
           financialYear: f.effectiveFinancialYear,
           filingIds: f.id ? [f.id] : [],
           whatHappened: issue.message,
-          howHandled: 'Left the affected normalized value empty rather than guessing.',
-          whyHandled: 'Data integrity rules prohibit inventing dates or currency scales.',
+          howHandled: 'Left blank instead of guessing a value.',
+          whyHandled: 'Figures and dates should only be used when clearly established.',
         });
       }
     }
   }
 
-  // 3. Confirmed duplicates
+  // 3. Confirmed duplicate filings
   for (const dup of deduplication.confirmedDuplicates) {
     const fid = dup.filing.id ?? 'unknown';
     anomalies.push({
       id: `dup-${dup.filing.sourceIndex}`,
       category: 'duplicate-record',
       severity: 'info',
-      title: `Confirmed duplicate removed (${fid})`,
+      title: `One filing appeared more than once (${fid})`,
       financialYear: dup.filing.effectiveFinancialYear,
       filingIds: dup.filing.id ? [dup.filing.id] : [],
-      whatHappened: `Filing ${fid} appeared twice with identical normalized values for FY ${dup.filing.effectiveFinancialYear ?? 'unknown'}.`,
-      howHandled: 'Retained one canonical record (preferring ISO date format) and kept the duplicate copy in the audit trail.',
-      whyHandled: 'Counting the same filing twice would distort timeline counts and financial totals.',
+      whatHappened: `Filing ${fid} for FY ${dup.filing.effectiveFinancialYear ?? 'unknown'} appeared twice with the exact same figures.`,
+      howHandled: 'Counted it only once in summaries and kept the extra copy listed under Company Filings.',
+      whyHandled: 'Counting the same filing twice would overstate activity.',
     });
   }
 
-  // 4. Potential duplicates (same ID, conflicting values)
+  // 4. Conflicting duplicate IDs
   for (const pot of deduplication.potentialDuplicates) {
     const fid = pot.filing.id ?? 'unknown';
     anomalies.push({
       id: `potdup-${pot.filing.sourceIndex}`,
       category: 'potential-duplicate',
       severity: 'warning',
-      title: `Conflicting duplicate ID (${fid})`,
+      title: `Same filing ID used with different figures (${fid})`,
       financialYear: pot.filing.effectiveFinancialYear,
       filingIds: pot.filing.id ? [pot.filing.id] : [],
-      whatHappened: pot.reason ?? `Filing ID ${fid} appeared more than once with different values.`,
-      howHandled: 'Kept both records visible in the audit trail for manual review.',
-      whyHandled: 'Cannot determine which record is authoritative from ID alone.',
+      whatHappened: pot.reason ?? `Filing ${fid} appeared more than once with conflicting details.`,
+      howHandled: 'Kept both entries visible so you can verify which one is correct.',
+      whyHandled: 'It is not clear which version should be preferred without checking the original document.',
     });
   }
 
-  // 5. Revised filings
+  // 5. Updated / revised accounts
   for (const rev of deduplication.revisions) {
     const revDelta =
       rev.revenueDeltaInr !== null ? formatMoney(rev.revenueDeltaInr, unit, { signed: true }) : 'n/a';
@@ -120,12 +130,12 @@ export function detectAnomalies(params: {
       id: `rev-${rev.financialYear}`,
       category: 'revised-filing',
       severity: 'info',
-      title: `Revised accounts used (FY ${rev.financialYear})`,
+      title: `Updated accounts were used for FY ${rev.financialYear}`,
       financialYear: rev.financialYear,
       filingIds: [rev.original.id, rev.revised.id].filter((x): x is string => Boolean(x)),
-      whatHappened: `FY ${rev.financialYear} has both an original filing (${rev.original.id ?? 'unknown'}, ${formatDate(rev.original.filedDate)}) and a revised filing (${rev.revised.id ?? 'unknown'}, ${formatDate(rev.revised.filedDate)}). Change: revenue ${revDelta}, profit ${profDelta}.`,
-      howHandled: rev.reason,
-      whyHandled: 'Explicit "Revised" statements supersede original filings when reporting a company’s official figures.',
+      whatHappened: `Both an earlier filing (${rev.original.id ?? 'original'}, ${formatDate(rev.original.filedDate)}) and updated accounts (${rev.revised.id ?? 'updated'}, ${formatDate(rev.revised.filedDate)}) were found. Revenue changed by ${revDelta} and profit by ${profDelta}.`,
+      howHandled: 'Used the updated accounts for charts and totals, and kept the earlier filing in the filings list.',
+      whyHandled: 'Updated accounts replace the earlier version when both are filed for the same year.',
     });
   }
 
@@ -135,16 +145,16 @@ export function detectAnomalies(params: {
       id: `gap-${fy}`,
       category: 'missing-financial-year',
       severity: 'warning',
-      title: `Missing financial accounts (FY ${fy})`,
+      title: `Accounts for FY ${fy} were not found`,
       financialYear: fy,
       filingIds: [],
-      whatHappened: `No Accounts filing was found for FY ${fy}, creating a gap in the financial series.`,
-      howHandled: 'Displayed explicitly as a missing year with no bar or data point; YoY % across the gap is suppressed.',
-      whyHandled: 'Treating missing data as zero or drawing a fake trend across gaps misleads business owners.',
+      whatHappened: `No accounts filing is present for FY ${fy}.`,
+      howHandled: 'Shown as a blank gap in the charts and excluded from year-to-year comparisons.',
+      whyHandled: 'Missing years should never be shown as zero or assumed to follow a trend.',
     });
   }
 
-  // 7. Suspected unit mislabeling / extreme magnitude swing (STRICTLY NO hypothetical rewrite)
+  // 7. Extreme magnitude shift / possible mistake in financial units (never rewritten)
   const years = financials.years;
   for (let i = 0; i < years.length; i++) {
     const curr = years[i]!;
@@ -159,9 +169,9 @@ export function detectAnomalies(params: {
     if (hasPrev && hasNext) {
       const prevRatio = prev!.revenueInr! / curr.revenueInr;
       const nextRatio = next!.revenueInr! / curr.revenueInr;
-      // Classic 100x unit mismatch pattern (lakhs vs crores) between consecutive years
       const isExtremeDip = prevRatio >= 20 && nextRatio >= 20;
-      const isExtremeSpike = curr.revenueInr / prev!.revenueInr! >= 20 && curr.revenueInr / next!.revenueInr! >= 20;
+      const isExtremeSpike =
+        curr.revenueInr / prev!.revenueInr! >= 20 && curr.revenueInr / next!.revenueInr! >= 20;
 
       if (isExtremeDip || isExtremeSpike) {
         const reportedUnit = curr.filing?.rawUnit ?? 'unknown unit';
@@ -173,36 +183,35 @@ export function detectAnomalies(params: {
           id: `unit-suspect-${curr.financialYear}`,
           category: 'suspected-unit-error',
           severity: 'critical',
-          title: `Extreme revenue magnitude shift / suspected unit mismatch (FY ${curr.financialYear})`,
+          title: `FY ${curr.financialYear} revenue is unusually ${isExtremeDip ? 'low' : 'high'} — possible mistake in financial units`,
           financialYear: curr.financialYear,
           filingIds: curr.filing?.id ? [curr.filing.id] : [],
-          whatHappened: `FY ${curr.financialYear} (${curr.filing?.id ?? 'filing'}) reports revenue of ${currRevText} labeled as "${reportedUnit}", compared to ${prevRevText} in FY ${prev!.financialYear} and ${nextRevText} in FY ${next!.financialYear}. A sharp ~${Math.round(Math.min(prevRatio, nextRatio))}x drop and rebound strongly resembles a unit labeling error (e.g., crores labeled as lakhs).`,
-          howHandled: 'Kept the exact reported figures without altering the unit or substituting assumed values.',
-          whyHandled: 'Source filings cannot be modified without confirmation from the underlying audited statement.',
+          whatHappened: `FY ${curr.financialYear} (${curr.filing?.id ?? 'filing'}) shows revenue of ${currRevText} marked in "${reportedUnit}", compared with ${prevRevText} in FY ${prev!.financialYear} and ${nextRevText} in FY ${next!.financialYear}.`,
+          howHandled: 'Kept the exact reported figure without changing it, and marked comparisons with the following year as unreliable.',
+          whyHandled: 'This looks like a possible mistake in financial units, so it should be checked against the original accounts before relying on the comparison.',
         });
         continue;
       }
     }
 
-    // General unusual YoY movement (non-unit-mismatch)
     if (curr.revenueChange.type === 'percentage' && curr.revenueChange.percent !== null) {
       if (Math.abs(curr.revenueChange.percent) >= 150 && !curr.isPartialYear && !prev?.isPartialYear) {
         anomalies.push({
           id: `move-${curr.financialYear}`,
           category: 'unusual-movement',
           severity: 'warning',
-          title: `Unusual revenue movement (FY ${curr.financialYear})`,
+          title: `Unusually large revenue change in FY ${curr.financialYear}`,
           financialYear: curr.financialYear,
           filingIds: curr.filing?.id ? [curr.filing.id] : [],
-          whatHappened: `Reported revenue changed by ${curr.revenueChange.label} compared to FY ${curr.revenueChange.previousFinancialYear}.`,
-          howHandled: 'Retained reported figure and flagged for verification against source statements.',
-          whyHandled: 'Large swings may reflect legitimate expansion or a reporting unit issue.',
+          whatHappened: `Reported revenue changed by ${curr.revenueChange.label} compared with FY ${curr.revenueChange.previousFinancialYear}.`,
+          howHandled: 'Kept the reported figure and flagged it for a quick check.',
+          whyHandled: 'Sharp swings can reflect a genuine change or a reporting error.',
         });
       }
     }
   }
 
-  // 8. Chronological loan conflicts
+  // 8. Loan date conflict
   for (const pair of timeline.loanPairs) {
     if (pair.hasChronologyConflict && pair.registered && pair.repaid) {
       const regId = pair.registered.filingId ?? 'unknown';
@@ -211,12 +220,12 @@ export function detectAnomalies(params: {
         id: `loan-chrono-${repId}`,
         category: 'chronology-conflict',
         severity: 'critical',
-        title: `Loan repaid dated before loan registered (${pair.lender})`,
+        title: `Loan repayment date is earlier than loan registration date`,
         financialYear: pair.repaid.financialYear,
         filingIds: [regId, repId],
-        whatHappened: `Repayment ${repId} is dated ${formatDate(pair.repaid.filedDate)}, which is earlier than registration ${regId} dated ${formatDate(pair.registered.filedDate)} for the same ${pair.lender} facility (${formatMoney(pair.amountInr, unit)}). Notice ${repId} also carries a higher filing ID sequence than ${regId}.`,
-        howHandled: 'Both events are preserved at their reported dates and visually flagged with a conflict badge.',
-        whyHandled: 'The true repayment date cannot be verified from the JSON alone, so no date is rewritten.',
+        whatHappened: `The repayment to ${pair.lender} (${formatMoney(pair.amountInr, unit)}, filing ${repId}) is dated ${formatDate(pair.repaid.filedDate)}, which is before the loan was registered on ${formatDate(pair.registered.filedDate)} (filing ${regId}).`,
+        howHandled: 'Left both dates unchanged and highlighted them on the timeline for review.',
+        whyHandled: 'The actual repayment date cannot be confirmed from the file alone.',
       });
     }
   }
@@ -227,16 +236,16 @@ export function detectAnomalies(params: {
       id: 'missing-annual-returns',
       category: 'missing-annual-return',
       severity: 'warning',
-      title: `Missing annual returns (${timeline.missingAnnualReturnYears.length} years)`,
+      title: `Annual returns are missing for ${timeline.missingAnnualReturnYears.length} year${timeline.missingAnnualReturnYears.length === 1 ? '' : 's'}`,
       financialYear: null,
       filingIds: [],
-      whatHappened: `No Annual return filing is present for FY ${timeline.missingAnnualReturnYears.join(', FY ')}.`,
-      howHandled: 'Listed each missing compliance year clearly; shareholder count changes between recorded years are not interpolated.',
-      whyHandled: 'Without intervening returns, exact annual shareholder changes cannot be confirmed.',
+      whatHappened: `No annual return filing was found for FY ${timeline.missingAnnualReturnYears.join(', FY ')}.`,
+      howHandled: 'Listed these years clearly without guessing shareholder counts in between.',
+      whyHandled: 'Shareholder changes between filed years cannot be confirmed without those returns.',
     });
   }
 
-  // 10. Late filings (>270 days after March 31 FY end) & partial incorporation year
+  // 10. Late filings & partial first year
   for (const y of financials.years) {
     if (y.isMissing) continue;
     if (y.daysToFile !== null && y.daysToFile > 270) {
@@ -244,12 +253,12 @@ export function detectAnomalies(params: {
         id: `late-${y.financialYear}`,
         category: 'late-filing',
         severity: 'info',
-        title: `Late accounts filing (FY ${y.financialYear})`,
+        title: `FY ${y.financialYear} accounts were filed later than usual`,
         financialYear: y.financialYear,
         filingIds: y.filing?.id ? [y.filing.id] : [],
-        whatHappened: `FY ${y.financialYear} Accounts (${y.filing?.id ?? 'filing'}) were filed on ${formatDate(y.filing?.filedDate)} (${y.daysToFile} days after FY end on 31 Mar).`,
-        howHandled: 'Retained in the financial series with a filing-timing note.',
-        whyHandled: 'Delayed filings may coincide with operational stress or regulatory extensions.',
+        whatHappened: `These accounts (${y.filing?.id ?? 'filing'}) were filed on ${formatDate(y.filing?.filedDate)}, about ${Math.round(y.daysToFile / 30)} months after the financial year ended.`,
+        howHandled: 'Included in the financial charts with a timing note.',
+        whyHandled: 'Most other filings arrived sooner, so this delay is worth noticing.',
       });
     }
     if (y.isPartialYear) {
@@ -257,28 +266,28 @@ export function detectAnomalies(params: {
         id: `partial-${y.financialYear}`,
         category: 'partial-year',
         severity: 'info',
-        title: `Partial first operating year (FY ${y.financialYear})`,
+        title: `FY ${y.financialYear} was a partial first year`,
         financialYear: y.financialYear,
         filingIds: y.filing?.id ? [y.filing.id] : [],
-        whatHappened: `The company was incorporated mid-way through FY ${y.financialYear}, so this year reflects fewer than 12 months of activity.`,
-        howHandled: 'Marked as a partial year in the financial table and timeline.',
-        whyHandled: 'Comparing a partial first year directly to a full year can exaggerate subsequent growth.',
+        whatHappened: `The company started during FY ${y.financialYear}, so these accounts cover less than a full 12 months.`,
+        howHandled: 'Noted in the timeline and financial summary.',
+        whyHandled: 'A partial first year naturally looks smaller than a full year of business.',
       });
     }
   }
 
-  // 11. Loss-making years (informational business context — NOT treated as errors)
+  // 11. Loss-making years (normal business results — NOT data errors)
   if (financials.lossYears.length > 0) {
     anomalies.push({
       id: 'loss-years',
       category: 'negative-profit',
       severity: 'info',
-      title: `Loss-making years recorded (${financials.lossYears.join(', ')})`,
+      title: `Loss reported in FY ${financials.lossYears.join(' and FY ')} (normal business result)`,
       financialYear: null,
       filingIds: [],
-      whatHappened: `Negative profit was reported in FY ${financials.lossYears.join(' and FY ')}. These are treated as valid business results, not data errors.`,
-      howHandled: 'Shown below the zero axis in charts; percentage growth from negative bases is suppressed.',
-      whyHandled: 'Percentage growth from a negative base can produce misleading or inverted numbers.',
+      whatHappened: `The company reported a loss in FY ${financials.lossYears.join(' and FY ')}. This is a real business outcome, not a mistake in the file.`,
+      howHandled: 'Shown below the zero line in the Profit / Loss chart without misleading growth percentages.',
+      whyHandled: 'A loss should be clearly visible as a business event rather than treated as an error.',
     });
   }
 

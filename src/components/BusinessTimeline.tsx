@@ -1,111 +1,272 @@
 import {
   AlertTriangle,
   Building2,
+  CalendarX2,
   Coins,
   FileCheck2,
   Landmark,
-  UserMinus,
-  UserPlus,
+  TrendingDown,
+  TrendingUp,
+  UserCheck,
   Users,
 } from 'lucide-react';
-import type { BusinessEventType, TimelineResult } from '../pipeline/types';
-import { formatDate } from '../utils/format';
+import type { DisplayUnit, FinancialSummary, TimelineResult } from '../pipeline/types';
+import { formatDate, formatMoney, formatNumber, formatProfitOrLoss } from '../utils/format';
 
 interface BusinessTimelineProps {
   timeline: TimelineResult;
+  financials: FinancialSummary;
+  unit: DisplayUnit;
 }
 
-const EVENT_ICON: Record<BusinessEventType, typeof Building2> = {
-  incorporation: Building2,
-  director_joined: UserPlus,
-  director_left: UserMinus,
-  share_allotment: Coins,
-  loan_registered: Landmark,
-  loan_repaid: Landmark,
-  annual_return: FileCheck2,
-};
+interface TimelineRow {
+  id: string;
+  sortKey: string;
+  dateLabel: string;
+  title: string;
+  detail: string;
+  icon: typeof Building2;
+  iconBg: string;
+  isFlagged?: boolean;
+}
 
-const EVENT_COLOR: Record<BusinessEventType, string> = {
-  incorporation: 'bg-indigo-100 text-indigo-700',
-  director_joined: 'bg-emerald-100 text-emerald-700',
-  director_left: 'bg-amber-100 text-amber-800',
-  share_allotment: 'bg-sky-100 text-sky-700',
-  loan_registered: 'bg-slate-200 text-slate-700',
-  loan_repaid: 'bg-teal-100 text-teal-700',
-  annual_return: 'bg-violet-100 text-violet-700',
-};
+/**
+ * Builds a concise, natural-language chronological journey combining key business events
+ * and important financial milestones, grouping same-day board changes together.
+ */
+function buildJourneyRows(
+  timeline: TimelineResult,
+  financials: FinancialSummary,
+  unit: DisplayUnit
+): TimelineRow[] {
+  const rows: TimelineRow[] = [];
 
-export function BusinessTimeline({ timeline }: BusinessTimelineProps) {
+  // Group director changes happening on the same date into one readable sentence
+  const directorByDate = new Map<string, { joined: string[]; left: string[] }>();
+
+  for (const ev of timeline.events) {
+    if (ev.type === 'director_joined' || ev.type === 'director_left') {
+      const dateKey = ev.filedDate ?? 'undated';
+      const bucket = directorByDate.get(dateKey) ?? { joined: [], left: [] };
+      if (ev.type === 'director_joined' && ev.directorName) bucket.joined.push(ev.directorName);
+      if (ev.type === 'director_left' && ev.directorName) bucket.left.push(ev.directorName);
+      directorByDate.set(dateKey, bucket);
+      continue;
+    }
+
+    if (ev.type === 'incorporation') {
+      const dirs =
+        ev.directors.length > 0 ? ` with ${ev.directors.join(' and ')} as initial directors` : '';
+      const cap =
+        ev.amountInr !== null ? ` and capital of ${formatMoney(ev.amountInr, unit)}` : '';
+      rows.push({
+        id: ev.id,
+        sortKey: ev.filedDate ?? '0000-00-00',
+        dateLabel: formatDate(ev.filedDate),
+        title: 'Company started',
+        detail: `The company was incorporated${dirs}${cap}.`,
+        icon: Building2,
+        iconBg: 'bg-indigo-100 text-indigo-700',
+      });
+    } else if (ev.type === 'share_allotment') {
+      const shareText =
+        ev.shares !== null ? `${formatNumber(ev.shares)} new shares` : 'additional shares';
+      const raised = ev.amountInr !== null ? ` and raised ${formatMoney(ev.amountInr, unit)}` : '';
+      rows.push({
+        id: ev.id,
+        sortKey: ev.filedDate ?? '9999-99-99',
+        dateLabel: formatDate(ev.filedDate),
+        title: 'Additional shares issued',
+        detail: `The company allotted ${shareText}${raised}.`,
+        icon: Coins,
+        iconBg: 'bg-sky-100 text-sky-700',
+      });
+    } else if (ev.type === 'loan_registered') {
+      const amt = ev.amountInr !== null ? formatMoney(ev.amountInr, unit) : 'an unlisted amount';
+      rows.push({
+        id: ev.id,
+        sortKey: ev.filedDate ?? '9999-99-99',
+        dateLabel: formatDate(ev.filedDate),
+        title: 'Loan registered',
+        detail: `A loan of ${amt} was registered with ${ev.lender ?? 'an unnamed lender'}.`,
+        icon: Landmark,
+        iconBg: 'bg-slate-200 text-slate-700',
+        isFlagged: ev.hasChronologyConflict,
+      });
+    } else if (ev.type === 'loan_repaid') {
+      const amt = ev.amountInr !== null ? formatMoney(ev.amountInr, unit) : 'an unlisted amount';
+      const base = `A repayment of ${amt} to ${ev.lender ?? 'an unnamed lender'} was recorded.`;
+      rows.push({
+        id: ev.id,
+        sortKey: ev.filedDate ?? '9999-99-99',
+        dateLabel: formatDate(ev.filedDate),
+        title: 'Loan repaid',
+        detail: ev.hasChronologyConflict
+          ? `${base} Its date is earlier than the loan registration date and should be checked.`
+          : base,
+        icon: Landmark,
+        iconBg: ev.hasChronologyConflict
+          ? 'bg-rose-100 text-rose-700'
+          : 'bg-teal-100 text-teal-700',
+        isFlagged: ev.hasChronologyConflict,
+      });
+    } else if (ev.type === 'annual_return') {
+      const sh =
+        ev.shareholders !== null
+          ? `, recording ${formatNumber(ev.shareholders)} shareholder${ev.shareholders === 1 ? '' : 's'}`
+          : '';
+      rows.push({
+        id: ev.id,
+        sortKey: ev.filedDate ?? '9999-99-99',
+        dateLabel: formatDate(ev.filedDate),
+        title: `Annual return filed (FY ${ev.financialYear ?? 'unknown'})`,
+        detail: `Annual compliance return was filed for FY ${ev.financialYear ?? 'unknown'}${sh}.`,
+        icon: FileCheck2,
+        iconBg: 'bg-violet-100 text-violet-700',
+      });
+    }
+  }
+
+  for (const [dateKey, change] of directorByDate.entries()) {
+    let sentence = '';
+    if (change.left.length > 0 && change.joined.length > 0) {
+      sentence = `${change.left.join(', ')} stepped down and ${change.joined.join(', ')} joined the board on the same day.`;
+    } else if (change.left.length > 0) {
+      sentence = `${change.left.join(', ')} stepped down from the board.`;
+    } else if (change.joined.length > 0) {
+      sentence = `${change.joined.join(', ')} joined the board as a director.`;
+    }
+    rows.push({
+      id: `dir-${dateKey}`,
+      sortKey: dateKey === 'undated' ? '9999-99-99' : dateKey,
+      dateLabel: dateKey === 'undated' ? 'Date unavailable' : formatDate(dateKey),
+      title: 'Leadership change',
+      detail: sentence,
+      icon: UserCheck,
+      iconBg: 'bg-emerald-100 text-emerald-700',
+    });
+  }
+
+  // Add key financial milestones in natural single-sentence language
+  for (let i = 0; i < financials.years.length; i++) {
+    const y = financials.years[i]!;
+    if (y.isMissing) {
+      rows.push({
+        id: `fin-gap-${y.financialYear}`,
+        sortKey: `${y.startYear + 1}-03-31`,
+        dateLabel: `FY ${y.financialYear}`,
+        title: 'Missing accounts',
+        detail: `No financial accounts were found for FY ${y.financialYear}, leaving a gap in the reported history.`,
+        icon: CalendarX2,
+        iconBg: 'bg-amber-100 text-amber-800',
+        isFlagged: true,
+      });
+      continue;
+    }
+
+    const revText = formatMoney(y.revenueInr, unit);
+    const pl = formatProfitOrLoss(y.profitInr, unit);
+
+    if (i === 0) {
+      const partialNote = y.isPartialYear ? ' (a partial first year)' : '';
+      rows.push({
+        id: `fin-first-${y.financialYear}`,
+        sortKey: y.filing?.filedDate ?? `${y.startYear + 1}-03-31`,
+        dateLabel: `FY ${y.financialYear}`,
+        title: pl.kind === 'loss' ? 'First reported accounts (loss)' : 'First reported accounts',
+        detail: `The company filed its first accounts for FY ${y.financialYear}${partialNote}, showing revenue of ${revText} and a ${pl.combined.toLowerCase()}.`,
+        icon: pl.kind === 'loss' ? TrendingDown : TrendingUp,
+        iconBg: pl.kind === 'loss' ? 'bg-rose-100 text-rose-700' : 'bg-teal-100 text-teal-700',
+      });
+    } else if (y.profitChange.type === 'turnaround') {
+      rows.push({
+        id: `fin-turn-${y.financialYear}`,
+        sortKey: y.filing?.filedDate ?? `${y.startYear + 1}-03-31`,
+        dateLabel: `FY ${y.financialYear}`,
+        title: 'Returned to profit',
+        detail: `After the prior year’s loss, the company returned to profit in FY ${y.financialYear} with revenue of ${revText} and a ${pl.combined.toLowerCase()}.`,
+        icon: TrendingUp,
+        iconBg: 'bg-teal-100 text-teal-700',
+      });
+    } else if (y.profitChange.type === 'swing-to-loss') {
+      rows.push({
+        id: `fin-loss-${y.financialYear}`,
+        sortKey: y.filing?.filedDate ?? `${y.startYear + 1}-03-31`,
+        dateLabel: `FY ${y.financialYear}`,
+        title: 'Reported a loss',
+        detail: `Following a profitable prior year, the company reported a ${pl.combined.toLowerCase()} on revenue of ${revText} in FY ${y.financialYear}.`,
+        icon: TrendingDown,
+        iconBg: 'bg-rose-100 text-rose-700',
+      });
+    }
+
+    if (y.revision) {
+      rows.push({
+        id: `fin-rev-${y.financialYear}`,
+        sortKey: y.revision.revised.filedDate ?? `${y.startYear + 1}-12-31`,
+        dateLabel: `FY ${y.financialYear}`,
+        title: 'Updated accounts filed',
+        detail: `Updated accounts were filed for FY ${y.financialYear}, replacing the earlier version with revenue of ${revText} and a ${pl.combined.toLowerCase()}.`,
+        icon: FileCheck2,
+        iconBg: 'bg-sky-100 text-sky-700',
+      });
+    }
+  }
+
+  rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  return rows;
+}
+
+export function BusinessTimeline({ timeline, financials, unit }: BusinessTimelineProps) {
+  const rows = buildJourneyRows(timeline, financials, unit);
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Business Journey & Key Events</h2>
-          <p className="text-xs text-slate-500">
-            Ordered chronologically by reported filing date. Events preserve original dates even when flagged.
-          </p>
+          <h2 className="text-sm font-semibold text-slate-900">Company Journey</h2>
+          <p className="text-xs text-slate-500">Key business and financial milestones in order.</p>
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs">
-          {timeline.currentDirectors.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700">
-              <Users className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-              Active board: <strong>{timeline.currentDirectors.join(', ')}</strong>
+        {timeline.currentDirectors.length > 0 && (
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
+            <Users className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+            <span>
+              Directors: <strong>{timeline.currentDirectors.join(', ')}</strong>
             </span>
-          )}
-        </div>
+          </span>
+        )}
       </div>
 
-      {timeline.events.length === 0 ? (
-        <p className="py-8 text-center text-sm text-slate-500">
-          No business events (incorporation, directors, share allotments, loans, or annual returns) were found in this dataset.
+      {rows.length === 0 ? (
+        <p className="py-6 text-center text-xs text-slate-500">
+          No company events were found in this file.
         </p>
       ) : (
-        <ol className="relative mt-4 space-y-4 border-l border-slate-200 pl-6">
-          {timeline.events.map((ev) => {
-            const Icon = EVENT_ICON[ev.type];
-            const color = EVENT_COLOR[ev.type];
+        <ol className="mt-3 divide-y divide-slate-100">
+          {rows.map((row) => {
+            const Icon = row.icon;
             return (
-              <li key={ev.id} className="relative">
+              <li key={row.id} className="flex items-start gap-3 py-2.5">
                 <span
-                  className={`absolute -left-[35px] top-0.5 flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-white ${color}`}
+                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${row.iconBg}`}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
-
-                <div
-                  className={`rounded-lg border p-3 ${
-                    ev.hasChronologyConflict
-                      ? 'border-rose-200 bg-rose-50/50'
-                      : 'border-slate-100 bg-slate-50/60'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{ev.title}</span>
-                      {ev.filingId && (
-                        <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
-                          {ev.filingId}
-                        </span>
-                      )}
-                      {ev.hasChronologyConflict && (
-                        <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-sm font-medium text-slate-900">
+                      {row.title}
+                      {row.isFlagged && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
                           <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
-                          Date conflict
+                          Needs check
                         </span>
                       )}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {formatDate(ev.filedDate)}
-                      {ev.financialYear && (
-                        <span className="ml-1.5 text-[11px] text-slate-400">
-                          (FY {ev.financialYear}
-                          {ev.financialYearSource === 'derived' ? ', derived' : ''})
-                        </span>
-                      )}
-                    </div>
+                    </span>
+                    <span className="text-xs text-slate-500">{row.dateLabel}</span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">{ev.description}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{row.detail}</p>
                 </div>
               </li>
             );

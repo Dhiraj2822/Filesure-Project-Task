@@ -23,9 +23,13 @@ describe('Full pipeline integration (anomalies + narrative)', () => {
     expect(fy2324.revenueInr).toBe(891_000);
     expect(fy2324.profitInr).toBe(77_000);
 
-    // Narrative references critical flags without inventing explanations
+    // Narrative builds a connected chronological story without inventing explanations
     expect(data.narrative.headline).toContain('Tarangini Packaging Private Limited');
-    expect(data.narrative.takeaways.some((t) => /critical data-quality/i.test(t))).toBe(true);
+    expect(data.narrative.storyParagraph).toMatch(/started reporting its accounts in FY 2016-17/i);
+    expect(data.narrative.storyParagraph).toMatch(/FY 2020-21/i);
+    expect(data.narrative.storyParagraph).toMatch(/FY 2023-24/i);
+    expect(data.narrative.storyParagraph).toMatch(/unusually low/i);
+    expect(data.narrative.storyParagraph).toMatch(/₹1,124\.60 L/i);
   });
 
   it('produces zero critical/warning anomalies on a clean, continuous dataset', () => {
