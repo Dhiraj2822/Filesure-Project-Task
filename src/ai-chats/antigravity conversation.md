@@ -1,6 +1,6 @@
 # Antigravity Conversation — Company Filings Storytelling Dashboard
 
-- Conversation ID: `dc273212-b13a-4217-855a-1832a6af8c0d`
+- Conversation ID: dc273212-b13a-4217-855a-1832a6af8c0d
 
 ---
 
@@ -2037,3 +2037,66 @@ All upload wording and error messages are now plain, user-friendly English, and 
 - **Target:** `origin/master` (`https://github.com/Dhiraj2822/Filesure-Project-Task.git`)
 
 Please confirm if you approve committing and pushing these changes.
+
+---
+
+## User (2026-12-30T15:46:12Z)
+
+good but alignment is not good for upload filings and only json is allowed its inconsistent with other fields please ensure consistency
+
+---
+
+## User (2026-12-30T15:49:25Z)
+
+good but alignment is not good for upload filings and only json is allowed its inconsistent with other fields please ensure consistency
+
+---
+
+## Assistant (2026-12-30T15:49:53Z)
+
+Aligned the header controls in [HeaderBar.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/components/HeaderBar.tsx) so everything sits on a clean, consistent two-line grid matching the left side (`Company name` / `filename.json`). Running typecheck, lint, tests, and build now.
+
+---
+
+## Assistant (2026-12-30T15:50:08Z)
+
+Fixed the header alignment in [HeaderBar.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/components/HeaderBar.tsx).
+
+### What Changed
+- Placed the **Unit dropdown**, **Upload Filings** button, and **Reset** button (when shown) on the same horizontal row with matching heights (`h-8`) and vertical centering (`items-center`).
+- Moved **`Only .json files allowed for now`** directly beneath the control row — right-aligned on desktop (`lg:items-end`) and left-aligned on mobile (`items-start`) — matching the two-line rhythm on the left side (`Company name` / `filename.json`).
+
+### Verification
+- `npm run typecheck` — Passed
+- `npm run lint` — Passed
+- `npm test` — **6/6 test files passed (35/35 tests)**
+- `npm run build` — Passed
+
+### Ready to Commit & Push (Waiting for Approval)
+- **Changed files:** `src/App.tsx`, `src/App.test.tsx`, `src/components/HeaderBar.tsx`, `src/pipeline/validate.ts`, `src/pipeline/__tests__/validate.test.ts` (plus any previously uncommitted refinements from the story/issue-count/revised-filing pass)
+- **Proposed commit message:** `fix(ui): align header controls and make upload messages user-friendly`
+
+Let me know if you'd like me to commit and push to `origin/master`.
+
+---
+
+## User (2026-12-30T15:50:53Z)
+
+it should be below it only, and also be careful for mobile version
+
+---
+
+## Assistant (2026-12-30T15:51:15Z)
+
+Updated [HeaderBar.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/components/HeaderBar.tsx) so **`Only .json files allowed for now`** sits directly under **`Upload Filings`**, while **`Unit`**, **`Upload Filings`**, and **`Reset`** all share the exact same top/center alignment (`items-start` + uniform `h-8`). Verifying typecheck, lint, and build now.
+
+---
+
+## Assistant (2026-12-30T15:51:33Z)
+
+Updated [HeaderBar.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/components/HeaderBar.tsx):
+
+- **Exact alignment:** Switched the control row to `items-start` with uniform `h-8` on the **Unit** label/dropdown, **Upload Filings** button, and **Reset** button — so all three stay locked on the exact same horizontal line.
+- **Note directly under button:** Kept **`Only .json files allowed for now`** directly beneath **Upload Filings** with `whitespace-nowrap` (so it doesn't distort neighboring controls on desktop or wrap awkwardly on mobile).
+
+`npm run typecheck`, `npm run lint`, and `npm run build` all passed. Please check it in your browser (desktop & mobile width) and confirm when you'd like to commit and push.
