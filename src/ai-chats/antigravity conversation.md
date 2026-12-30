@@ -1,4 +1,4 @@
-# Antigravity Conversation Part 3 — Company Filings Storytelling Dashboard
+# Antigravity Conversation — Company Filings Storytelling Dashboard
 
 - Conversation ID: `dc273212-b13a-4217-855a-1832a6af8c0d`
 
@@ -1990,3 +1990,50 @@ Good thing you asked to test that — the audit caught a subtle edge case in [de
 Ready to commit and push (`origin/master`) — let me know if you approve!
 
 **Proposed commit:** `fix(story): refine narrative, sync issue counts, clarify revisions, and guard lineage count`
+
+---
+
+## User (2026-12-30T15:30:33Z)
+
+our system should be like how a real user sees it so instead of upload json we should use upload the filings file something but also a note saying only json is allowed for now i changed it from upload json to upload filings but u should make proper changes for this also see if any other error logs u missed, they should be user friendly and not for a developer.
+
+---
+
+## Assistant (2026-12-30T15:31:20Z)
+
+I updated the **Upload Filings** helper note (`Only .json files allowed for now`) and rewrote the remaining developer-style error messages in `validate.ts`, `App.tsx`, and `HeaderBar.tsx` into plain, user-friendly English. Running typecheck, lint, tests, and production build now.
+
+---
+
+## Assistant (2026-12-30T15:31:55Z)
+
+All upload wording and error messages are now plain, user-friendly English, and all checks pass.
+
+### Summary of Changes
+- **Upload button & note** ([HeaderBar.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/components/HeaderBar.tsx)):
+  - Kept your **`Upload Filings`** button label.
+  - Added a clean helper note right below it: **`Only .json files allowed for now`**.
+  - Updated accessibility/tooltip labels (`Upload filings file (.json only)`, `Reset to default filings file`).
+- **Drag-and-drop overlay & notices** ([App.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/App.tsx)):
+  - Changed to *"Drop your filings file to open it"* + *"Only .json files are allowed for now"*.
+  - Simplified read/save/error banner messages to avoid technical phrasing.
+- **Plain-English validation errors** ([validate.ts](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/pipeline/validate.ts)):
+  - Removed raw `JSON.parse` syntax details and developer terms (`dataset structure`, `top-level JSON object`, `array in JSON root`, `unsupported form type`, `audit trail`).
+  - Replaced with clear, helpful messages (e.g., *"`notes.csv` isn't supported yet. Only .json files are allowed for now."*, *"We couldn't read this file because its format appears damaged or incomplete. Please check the .json file and try again."*, *"We couldn't find a list of filings in this file."*).
+- **Updated tests** ([validate.test.ts](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/pipeline/__tests__/validate.test.ts), [App.test.tsx](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/src/App.test.tsx)) and [module-log.md](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/internal/module-log.md).
+
+### Verification Results
+- `npm run typecheck` — Passed
+- `npm run lint` — Passed
+- `npm test` — **6/6 test files passed (35/35 tests)**
+- `npm run build` — Passed (`dist/` generated)
+- [filings.json](file:///c:/Users/DHIRAJ/Desktop/FIleSure%20project/filings.json) untouched; `internal/` remains gitignored and untracked.
+
+### Files Modified
+`src/App.tsx`, `src/App.test.tsx`, `src/components/HeaderBar.tsx`, `src/pipeline/validate.ts`, `src/pipeline/__tests__/validate.test.ts`
+
+### Proposed Commit & Push (Waiting for Approval)
+- **Commit message:** `fix(ui): add json-only upload note and make error messages user-friendly`
+- **Target:** `origin/master` (`https://github.com/Dhiraj2822/Filesure-Project-Task.git`)
+
+Please confirm if you approve committing and pushing these changes.
