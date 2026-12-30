@@ -66,32 +66,37 @@ export function HeaderBar({
           </label>
 
           {/* 1-step direct file picker */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            aria-label="Choose JSON file"
-            className="sr-only"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onFileSelected(file);
-              e.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            Upload JSON
-          </button>
+          <div className="flex flex-col items-start sm:items-end">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              aria-label="Upload filings file (.json only)"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onFileSelected(file);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              Upload Filings
+            </button>
+            <span className="mt-0.5 text-[10px] text-slate-500">
+              Only .json files allowed for now
+            </span>
+          </div>
 
           {isCustomFile && (
             <button
               type="button"
               onClick={onResetToDefault}
-              title="Reset to default JSON file"
+              title="Reset to default filings file"
               className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/20"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

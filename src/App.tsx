@@ -108,7 +108,10 @@ export default function App() {
     async (file: File) => {
       const fileCheck = validateJsonFile(file);
       if (!fileCheck.valid) {
-        showNotice('error', fileCheck.error ?? 'Only .json files are allowed.');
+        showNotice(
+          'error',
+          fileCheck.error ?? 'Only .json filings files are allowed for now.'
+        );
         return;
       }
 
@@ -118,7 +121,10 @@ export default function App() {
       try {
         text = await file.text();
       } catch {
-        showNotice('error', `Failed to read "${fileName}". Please try selecting the file again.`);
+        showNotice(
+          'error',
+          `We couldn't open "${fileName}". Please try choosing the file again.`
+        );
         return;
       }
 
@@ -126,7 +132,7 @@ export default function App() {
       if (!processed.ingestion.ok) {
         showNotice(
           'error',
-          `Could not open "${fileName}": ${processed.ingestion.fatalError ?? 'Invalid JSON file.'}`
+          `Couldn't open "${fileName}". ${processed.ingestion.fatalError ?? 'Please upload a valid company filings (.json) file.'}`
         );
         return;
       }
@@ -145,10 +151,13 @@ export default function App() {
       if (saved.ok) {
         showNotice(
           'success',
-          `Loaded "${fileName}" (${processed.ingestion.filings.length} entries). Saved locally so it stays after refresh.`
+          `Opened "${fileName}" (${processed.ingestion.filings.length} filings). Saved in this browser so it stays after refresh.`
         );
       } else {
-        showNotice('warning', `Loaded "${fileName}", but browser storage is unavailable.`);
+        showNotice(
+          'warning',
+          `Opened "${fileName}", though it may not stay saved after refreshing in this browser.`
+        );
       }
     },
     [showNotice, unit]
@@ -202,9 +211,9 @@ export default function App() {
           <div className="flex flex-col items-center rounded-2xl border-2 border-dashed border-indigo-400 bg-white px-8 py-7 text-center shadow-xl">
             <UploadCloud className="h-10 w-10 text-indigo-600" aria-hidden="true" />
             <p className="mt-2 text-sm font-semibold text-slate-900">
-              Drop your .json file to open it
+              Drop your filings file to open it
             </p>
-            <p className="mt-0.5 text-xs text-slate-500">Only .json files are accepted</p>
+            <p className="mt-0.5 text-xs text-slate-500">Only .json files are allowed for now</p>
           </div>
         </div>
       )}

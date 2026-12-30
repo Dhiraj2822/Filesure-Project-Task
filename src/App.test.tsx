@@ -131,7 +131,7 @@ describe('Dashboard UI integration', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: /Tarangini Packaging Private Limited/i });
 
-    const fileInput = screen.getByLabelText(/choose json file/i);
+    const fileInput = screen.getByLabelText(/upload filings file/i);
     fireEvent.change(fileInput, {
       target: { files: [createJsonFile(OTHER_COMPANY_FIXTURE, 'acme-robotics.json')] },
     });
@@ -186,20 +186,20 @@ describe('Dashboard UI integration', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: /Tarangini Packaging Private Limited/i });
 
-    const fileInput = screen.getByLabelText(/choose json file/i);
+    const fileInput = screen.getByLabelText(/upload filings file/i);
 
     fireEvent.change(fileInput, {
       target: { files: [new File(['a,b\n1,2'], 'notes.csv', { type: 'text/csv' })] },
     });
     await waitFor(() => {
-      expect(screen.getByText(/only \.json files are allowed/i)).toBeInTheDocument();
+      expect(screen.getByText(/"notes\.csv" isn't supported yet/i)).toBeInTheDocument();
     });
 
     fireEvent.change(fileInput, {
       target: { files: [createJsonFile('{ broken json', 'broken.json')] },
     });
     await waitFor(() => {
-      expect(screen.getByText(/could not open "broken\.json"/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't open "broken\.json"/i)).toBeInTheDocument();
     });
     expect(
       screen.getByRole('heading', { level: 1, name: /Tarangini Packaging Private Limited/i })

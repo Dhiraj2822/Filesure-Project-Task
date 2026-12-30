@@ -36,7 +36,7 @@ describe('validateJsonFile', () => {
     const spoofed = new File(['<html/>'], 'fake.json', { type: 'text/html' });
     const res = validateJsonFile(spoofed);
     expect(res.valid).toBe(false);
-    expect(res.error).toMatch(/unsupported type/i);
+    expect(res.error).toMatch(/doesn't appear to be a valid \.json/i);
   });
 });
 
@@ -50,7 +50,7 @@ describe('parseAndValidateJsonString', () => {
   it('handles invalid JSON syntax', () => {
     const res = parseAndValidateJsonString('{ invalid json ');
     expect(res.ok).toBe(false);
-    expect(res.fatalError).toMatch(/invalid json syntax/i);
+    expect(res.fatalError).toMatch(/couldn't read this file/i);
   });
 
   it('rejects arrays and primitives at root', () => {

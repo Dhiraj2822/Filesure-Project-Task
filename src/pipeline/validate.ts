@@ -35,21 +35,21 @@ export function validateJsonFile(file: File): FileCheckResult {
   if (!hasJsonExtension) {
     return {
       valid: false,
-      error: `Invalid file "${fileName || 'unknown'}". Only .json files are allowed.`,
+      error: `"${fileName || 'This file'}" isn't supported yet. Only .json files are allowed for now.`,
     };
   }
 
   if (mime && !ALLOWED_JSON_MIME_TYPES.has(mime)) {
     return {
       valid: false,
-      error: `File "${fileName}" has unsupported type "${mime}". Please upload a valid JSON file (.json).`,
+      error: `"${fileName}" doesn't appear to be a valid .json filings file. Please check the file and try again.`,
     };
   }
 
   if (file.size === 0) {
     return {
       valid: false,
-      error: `File "${fileName}" is empty. Please provide a JSON file containing company filings.`,
+      error: `"${fileName}" is empty. Please upload a .json file that contains company filings.`,
     };
   }
 
@@ -157,15 +157,16 @@ function emptyFailure(fatalError: string, issues: ValidationIssue[] = []): Inges
 export function parseAndValidateJsonString(rawJson: string): IngestedDataset {
   const trimmed = rawJson.trim();
   if (!trimmed) {
-    return emptyFailure('The JSON input is empty. Provide a valid company filings JSON object.');
+    return emptyFailure('This file is empty. Please upload a .json file containing company filings.');
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Invalid JSON syntax';
-    return emptyFailure(`Invalid JSON syntax: ${detail}`);
+  } catch {
+    return emptyFailure(
+      "We couldn't read this file because its format appears damaged or incomplete. Please check the .json file and try again."
+    );
   }
 
   return validateParsedDataset(parsed);
@@ -177,14 +178,14 @@ export function parseAndValidateJsonString(rawJson: string): IngestedDataset {
 export function validateParsedDataset(parsed: unknown): IngestedDataset {
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return emptyFailure(
-      'Invalid dataset structure. Expected a top-level JSON object with a "filings" array.'
+      "This file doesn't look like a company filings file. Please upload a .json file containing a list of filings."
     );
   }
 
   const rootCheck = rootSchema.safeParse(parsed);
   if (!rootCheck.success) {
     return emptyFailure(
-      'Missing or invalid "filings" array in JSON root. Expected { company, filings: [...] }.'
+      "We couldn't find a list of filings in this file. Please upload a valid company filings .json file."
     );
   }
 
@@ -217,7 +218,7 @@ export function validateParsedDataset(parsed: unknown): IngestedDataset {
         code: 'INVALID_RECORD_TYPE',
         severity: 'critical',
         recordIndex: index,
-        message: `Record #${index + 1} is not a JSON object and could not be read.`,
+        message: `Entry #${index + 1} could not be read because its details were in an unexpected format.`,
       });
       return;
     }
@@ -248,7 +249,7 @@ export function validateParsedDataset(parsed: unknown): IngestedDataset {
           recordIndex: index,
           filingId,
           field: 'form',
-          message: `Record #${index + 1}${filingId ? ` (${filingId})` : ''} has unsupported form type "${record.form}". Kept in audit trail.`,
+          message: `Entry #${index + 1}${filingId ? ` (${filingId})` : ''} has an unrecognized filing type ("${record.form}"), so it was kept under Company Filings for review.`,
         });
       } else {
         const extraSchema = getExtraSchema(record.form);
