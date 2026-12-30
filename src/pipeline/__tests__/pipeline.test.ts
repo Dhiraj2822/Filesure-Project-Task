@@ -16,20 +16,27 @@ describe('Full pipeline integration (anomalies + narrative)', () => {
     expect(categories.has('date-format')).toBe(true);
     expect(categories.has('late-filing')).toBe(true);
     expect(categories.has('partial-year')).toBe(true);
-    expect(categories.has('negative-profit')).toBe(true);
+    // Ordinary financial losses must NOT be classified as data-quality errors
+    expect(categories.has('negative-profit')).toBe(false);
+
+    // Revised filing explicitly exposes original and revised references
+    const revItem = data.anomalies.find((a) => a.category === 'revised-filing')!;
+    expect(revItem.title).toContain('S1166');
+    expect(revItem.title).toContain('S1171');
+    expect(revItem.revisionDetails?.originalId).toBe('S1166');
+    expect(revItem.revisionDetails?.revisedId).toBe('S1171');
 
     // FY 2023-24 remains strictly reported value (₹8.91 L = 891,000 INR), no silent rewrite
     const fy2324 = data.financials.years.find((y) => y.financialYear === '2023-24')!;
     expect(fy2324.revenueInr).toBe(891_000);
     expect(fy2324.profitInr).toBe(77_000);
 
-    // Narrative builds a connected chronological story without inventing explanations
+    // Story paragraph stays focused on the business journey (no data-quality issue reasoning)
     expect(data.narrative.headline).toContain('Tarangini Packaging Private Limited');
-    expect(data.narrative.storyParagraph).toMatch(/started reporting its accounts in FY 2016-17/i);
-    expect(data.narrative.storyParagraph).toMatch(/FY 2020-21/i);
-    expect(data.narrative.storyParagraph).toMatch(/FY 2023-24/i);
-    expect(data.narrative.storyParagraph).toMatch(/unusually low/i);
+    expect(data.narrative.storyParagraph).toMatch(/began reporting accounts in FY 2016-17/i);
     expect(data.narrative.storyParagraph).toMatch(/₹1,124\.60 L/i);
+    expect(data.narrative.storyParagraph).not.toMatch(/unusually low/i);
+    expect(data.narrative.storyParagraph).not.toMatch(/earlier than the loan registration/i);
   });
 
   it('produces zero critical/warning anomalies on a clean, continuous dataset', () => {

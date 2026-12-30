@@ -42,13 +42,10 @@ export function StorySummary({
       ? `Check FY ${latest.revenueChange.previousFinancialYear} before comparing`
       : latest.revenueChange.label;
 
-  const importantIssues = anomalies.filter(
-    (a) => a.severity === 'critical' || a.category === 'potential-duplicate'
-  );
-  const missingItems = anomalies.filter(
-    (a) => a.category === 'missing-financial-year' || a.category === 'missing-annual-return'
-  );
-  const topIssue = importantIssues[0] ?? missingItems[0] ?? null;
+  const hasImportant = anomalies.some((a) => a.severity === 'critical');
+  const hasWarning = anomalies.some((a) => a.severity === 'warning');
+  const topIssue = anomalies[0] ?? null;
+  const totalIssues = anomalies.length;
 
   return (
     <section className="space-y-3 sm:space-y-4">
@@ -123,9 +120,9 @@ export function StorySummary({
             <span>Things to Check</span>
             <AlertTriangle
               className={`h-4 w-4 ${
-                importantIssues.length > 0
+                hasImportant
                   ? 'text-rose-600'
-                  : missingItems.length > 0
+                  : hasWarning
                     ? 'text-amber-500'
                     : 'text-emerald-600'
               }`}
@@ -133,14 +130,14 @@ export function StorySummary({
             />
           </div>
           <p className="mt-1.5 text-sm font-semibold text-slate-900">
-            {topIssue
-              ? topIssue.title
-              : 'No important issues found'}
+            {topIssue ? topIssue.title : 'No items to check'}
           </p>
           <span className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-indigo-700 group-hover:text-indigo-900">
-            {importantIssues.length + missingItems.length > 1
-              ? `See all ${importantIssues.length + missingItems.length} items`
-              : 'View details'}
+            {totalIssues === 0
+              ? 'View company filings'
+              : totalIssues === 1
+                ? 'View 1 item'
+                : `See all ${totalIssues} items`}
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         </button>

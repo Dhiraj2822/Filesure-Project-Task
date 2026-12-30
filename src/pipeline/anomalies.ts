@@ -119,8 +119,10 @@ export function detectAnomalies(params: {
     });
   }
 
-  // 5. Updated / revised accounts
+  // 5. Revised accounts filed by the company
   for (const rev of deduplication.revisions) {
+    const origId = rev.original.id ?? 'Original';
+    const revId = rev.revised.id ?? 'Revised';
     const revDelta =
       rev.revenueDeltaInr !== null ? formatMoney(rev.revenueDeltaInr, unit, { signed: true }) : 'n/a';
     const profDelta =
@@ -130,12 +132,23 @@ export function detectAnomalies(params: {
       id: `rev-${rev.financialYear}`,
       category: 'revised-filing',
       severity: 'info',
-      title: `Updated accounts were used for FY ${rev.financialYear}`,
+      title: `Revised accounts were filed for FY ${rev.financialYear} (${origId} → ${revId})`,
       financialYear: rev.financialYear,
       filingIds: [rev.original.id, rev.revised.id].filter((x): x is string => Boolean(x)),
-      whatHappened: `Both an earlier filing (${rev.original.id ?? 'original'}, ${formatDate(rev.original.filedDate)}) and updated accounts (${rev.revised.id ?? 'updated'}, ${formatDate(rev.revised.filedDate)}) were found. Revenue changed by ${revDelta} and profit by ${profDelta}.`,
-      howHandled: 'Used the updated accounts for charts and totals, and kept the earlier filing in the filings list.',
-      whyHandled: 'Updated accounts replace the earlier version when both are filed for the same year.',
+      whatHappened: `The company filed both original accounts (${origId}, ${formatDate(rev.original.filedDate)}) and revised accounts (${revId}, ${formatDate(rev.revised.filedDate)}) for FY ${rev.financialYear}. Compared with the original filing, revenue changed by ${revDelta} and profit by ${profDelta}.`,
+      howHandled: `Revised filing (${revId}) is used for the current financial view, while the original filing (${origId}) remains preserved for audit.`,
+      whyHandled: 'No figures were altered — the company’s own revised filing replaces the earlier version when both exist for the same year.',
+      revisionDetails: {
+        financialYear: rev.financialYear,
+        originalId: rev.original.id,
+        originalFiledDate: rev.original.filedDate,
+        originalRevenueInr: rev.original.revenueInr,
+        originalProfitInr: rev.original.profitInr,
+        revisedId: rev.revised.id,
+        revisedFiledDate: rev.revised.filedDate,
+        revisedRevenueInr: rev.revised.revenueInr,
+        revisedProfitInr: rev.revised.profitInr,
+      },
     });
   }
 
@@ -274,21 +287,6 @@ export function detectAnomalies(params: {
         whyHandled: 'A partial first year naturally looks smaller than a full year of business.',
       });
     }
-  }
-
-  // 11. Loss-making years (normal business results — NOT data errors)
-  if (financials.lossYears.length > 0) {
-    anomalies.push({
-      id: 'loss-years',
-      category: 'negative-profit',
-      severity: 'info',
-      title: `Loss reported in FY ${financials.lossYears.join(' and FY ')} (normal business result)`,
-      financialYear: null,
-      filingIds: [],
-      whatHappened: `The company reported a loss in FY ${financials.lossYears.join(' and FY ')}. This is a real business outcome, not a mistake in the file.`,
-      howHandled: 'Shown below the zero line in the Profit / Loss chart without misleading growth percentages.',
-      whyHandled: 'A loss should be clearly visible as a business event rather than treated as an error.',
-    });
   }
 
   anomalies.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);

@@ -291,6 +291,7 @@ export default function App() {
               key={`quality-${datasetKey}`}
               anomalies={data.anomalies}
               lineage={data.deduplication.lineage}
+              revisions={data.deduplication.revisions}
               unit={unit}
             />
           </>

@@ -4,6 +4,7 @@ import type {
   AnomalyItem,
   DisplayUnit,
   FilingLineageRecord,
+  RevisionComparison,
   Severity,
 } from '../pipeline/types';
 import { formatDate, formatMoney, formatProfitOrLoss } from '../utils/format';
@@ -11,6 +12,7 @@ import { formatDate, formatMoney, formatProfitOrLoss } from '../utils/format';
 interface DataQualityPanelProps {
   anomalies: AnomalyItem[];
   lineage: FilingLineageRecord[];
+  revisions: RevisionComparison[];
   unit: DisplayUnit;
 }
 
@@ -24,12 +26,14 @@ const DISPOSITION_LABEL: Record<FilingLineageRecord['disposition'], { text: stri
   canonical: { text: 'Used', style: 'bg-emerald-50 text-emerald-700' },
   'confirmed-duplicate': { text: 'Duplicate copy', style: 'bg-slate-100 text-slate-600' },
   'potential-duplicate': { text: 'Needs review', style: 'bg-amber-50 text-amber-800' },
-  'superseded-revision': { text: 'Earlier version', style: 'bg-sky-50 text-sky-700' },
+  'superseded-revision': { text: 'Original (Audit only)', style: 'bg-sky-50 text-sky-800' },
 };
 
-export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelProps) {
+export function DataQualityPanel({ anomalies, lineage, revisions, unit }: DataQualityPanelProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showFilings, setShowFilings] = useState(false);
+
+  const revisedSourceIndexes = new Set(revisions.map((r) => r.revised.sourceIndex));
 
   const toggleItem = (id: string) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -41,7 +45,9 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
       className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
     >
       <div className="border-b border-slate-200 pb-3">
-        <h2 className="text-sm font-semibold text-slate-900">Things to Check</h2>
+        <h2 className="text-sm font-semibold text-slate-900">
+          Things to Check{anomalies.length > 0 ? ` (${anomalies.length})` : ''}
+        </h2>
         <p className="text-xs text-slate-500">
           Tap any item below to see what was found and what was done about it.
         </p>
@@ -57,7 +63,7 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
             const meta = SEVERITY_LABEL[item.severity];
             const Icon = meta.icon;
             const isOpen = expandedId === item.id;
-            const isNormalLoss = item.category === 'negative-profit';
+            const rev = item.revisionDetails;
 
             return (
               <li key={item.id}>
@@ -68,12 +74,10 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
                   className="flex w-full items-start gap-2.5 py-2.5 text-left transition hover:bg-slate-50/80 sm:px-2"
                 >
                   <span
-                    className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      isNormalLoss ? 'bg-teal-50 text-teal-800' : meta.badge
-                    }`}
+                    className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.badge}`}
                   >
                     <Icon className="h-3 w-3" aria-hidden="true" />
-                    {isNormalLoss ? 'Business event' : meta.label}
+                    {meta.label}
                   </span>
                   <span className="min-w-0 flex-1 text-xs font-medium text-slate-900 sm:text-[13px]">
                     {item.title}
@@ -86,7 +90,7 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
                 </button>
 
                 {isOpen && (
-                  <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 sm:mx-2">
+                  <div className="mb-3 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 sm:mx-2">
                     <dl className="space-y-1.5">
                       <div>
                         <dt className="inline font-semibold text-slate-900">What we found: </dt>
@@ -111,6 +115,48 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
                         <dd className="inline">{item.whyHandled}</dd>
                       </div>
                     </dl>
+
+                    {rev && (
+                      <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                        <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">
+                              Original filing{rev.originalId ? ` (${rev.originalId})` : ''}
+                            </span>
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                              Kept for audit
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            Filed {formatDate(rev.originalFiledDate)}
+                          </p>
+                          <p className="mt-1 text-slate-700">
+                            Revenue: <strong>{formatMoney(rev.originalRevenueInr, unit)}</strong>
+                            {' · '}
+                            {formatProfitOrLoss(rev.originalProfitInr, unit).combined}
+                          </p>
+                        </div>
+
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">
+                              Revised filing{rev.revisedId ? ` (${rev.revisedId})` : ''}
+                            </span>
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                              Used in financial view
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            Filed {formatDate(rev.revisedFiledDate)}
+                          </p>
+                          <p className="mt-1 text-slate-700">
+                            Revenue: <strong>{formatMoney(rev.revisedRevenueInr, unit)}</strong>
+                            {' · '}
+                            {formatProfitOrLoss(rev.revisedProfitInr, unit).combined}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </li>
@@ -148,7 +194,11 @@ export function DataQualityPanel({ anomalies, lineage, unit }: DataQualityPanelP
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {lineage.map((entry) => {
                   const f = entry.filing;
-                  const disp = DISPOSITION_LABEL[entry.disposition];
+                  const isRevisedWinner =
+                    entry.disposition === 'canonical' && revisedSourceIndexes.has(f.sourceIndex);
+                  const disp = isRevisedWinner
+                    ? { text: 'Used (Revised)', style: 'bg-emerald-50 text-emerald-700' }
+                    : DISPOSITION_LABEL[entry.disposition];
                   const pl = formatProfitOrLoss(f.profitInr, unit);
                   const figureSummary =
                     f.form === 'Accounts'

@@ -201,12 +201,14 @@ function buildJourneyRows(
     }
 
     if (y.revision) {
+      const origId = y.revision.original.id ?? 'original';
+      const revId = y.revision.revised.id ?? 'revised';
       rows.push({
         id: `fin-rev-${y.financialYear}`,
         sortKey: y.revision.revised.filedDate ?? `${y.startYear + 1}-12-31`,
         dateLabel: `FY ${y.financialYear}`,
-        title: 'Updated accounts filed',
-        detail: `Updated accounts were filed for FY ${y.financialYear}, replacing the earlier version with revenue of ${revText} and a ${pl.combined.toLowerCase()}.`,
+        title: `Revised accounts filed (${origId} → ${revId})`,
+        detail: `The company filed revised accounts (${revId}) showing revenue of ${revText} and a ${pl.combined.toLowerCase()}. These figures are used in the current view, while the original filing (${origId}) remains available for audit.`,
         icon: FileCheck2,
         iconBg: 'bg-sky-100 text-sky-700',
       });

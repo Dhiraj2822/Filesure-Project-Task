@@ -39,5 +39,27 @@ describe('deduplicateAndResolveRevisions', () => {
     const result = deduplicateAndResolveRevisions(normalized);
     expect(result.confirmedDuplicates).toHaveLength(0);
     expect(result.potentialDuplicates).toHaveLength(1);
+    // Exact 1:1 count invariant — never double-counted in View Company Filings
+    expect(result.lineage).toHaveLength(2);
+    expect(new Set(result.lineage.map((l) => l.filing.sourceIndex)).size).toBe(2);
+  });
+
+  it('maintains exact 1:1 lineage count across empty, duplicate, and multi-revision datasets', () => {
+    const empty = deduplicateAndResolveRevisions(normalizeFilings([]));
+    expect(empty.lineage).toHaveLength(0);
+    expect(empty.canonicalFilings).toHaveLength(0);
+
+    const mixed = normalizeFilings([
+      { id: 'A1', form: 'Incorporation', filed: '2020-04-01', financial_year: null, directors: ['X'], capital_inr: 100000 },
+      { id: 'A2', form: 'Accounts', filed: '2021-09-01', financial_year: '2020-21', unit: 'lakhs', revenue: 50, profit: 5 },
+      { id: 'A2', form: 'Accounts', filed: '2021-09-01', financial_year: '2020-21', unit: 'lakhs', revenue: 50, profit: 5 },
+      { id: 'A3', form: 'Accounts', filed: '2021-11-01', financial_year: '2020-21', unit: 'lakhs', revenue: 55, profit: 6, note: 'Revised' },
+      { id: 'A4', form: 'Annual return', filed: '2021-12-01', financial_year: '2020-21', shareholders: 2 },
+    ]);
+    const res = deduplicateAndResolveRevisions(mixed);
+    expect(res.lineage).toHaveLength(mixed.length);
+    expect(new Set(res.lineage.map((l) => l.filing.sourceIndex)).size).toBe(mixed.length);
+    expect(res.confirmedDuplicates).toHaveLength(1);
+    expect(res.revisions).toHaveLength(1);
   });
 });

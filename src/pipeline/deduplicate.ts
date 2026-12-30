@@ -178,7 +178,11 @@ export function deduplicateAndResolveRevisions(
         reason,
       };
       supersededRevisions.push(supRecord);
-      lineage.push(supRecord);
+      // Avoid double-entering a filing that was already recorded as potential-duplicate
+      const existingIdx = lineage.findIndex((l) => l.filing.sourceIndex === older.sourceIndex);
+      if (existingIdx === -1) {
+        lineage.push(supRecord);
+      }
     }
   }
 

@@ -70,11 +70,28 @@ describe('Dashboard UI integration', () => {
     // Actual filename displayed dynamically
     expect(screen.getByText('filings.json')).toBeInTheDocument();
 
-    // Connected story paragraph visible immediately
-    expect(screen.getByText(/One-Minute Business Story/i)).toBeInTheDocument();
+    // Connected story paragraph visible immediately (pure business story, no issue reasoning)
+    const storyCard = screen.getByText(/One-Minute Business Story/i).parentElement!;
     expect(
-      screen.getByText(/started reporting its accounts in FY 2016-17/i)
+      within(storyCard).getByText(/began reporting accounts in FY 2016-17/i)
     ).toBeInTheDocument();
+    expect(
+      within(storyCard).queryByText(/earlier than the loan registration/i)
+    ).not.toBeInTheDocument();
+    expect(
+      within(storyCard).queryByText(/unusually low/i)
+    ).not.toBeInTheDocument();
+
+    // Summary card count matches the exact Things to Check heading count
+    const issuesSection = screen
+      .getByRole('heading', { name: /^Things to Check \(/i })
+      .closest('section')!;
+    const headingMatch = issuesSection
+      .querySelector('h2')
+      ?.textContent?.match(/\((\d+)\)/);
+    expect(headingMatch).not.toBeNull();
+    const expectedCount = Number(headingMatch![1]);
+    expect(screen.getByText(`See all ${expectedCount} items`)).toBeInTheDocument();
 
     // Technical jargon & disclaimers completely absent
     expect(screen.queryByText(/This company and every figure are made up/i)).not.toBeInTheDocument();
@@ -101,9 +118,9 @@ describe('Dashboard UI integration', () => {
 
   it('uses "Loss" wording instead of negative profit in the collapsible year-by-year table', async () => {
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: /Tarangini Packaging Private Limited/i });
+    const toggleBtn = await screen.findByRole('button', { name: /view year-by-year numbers/i });
 
-    fireEvent.click(screen.getByRole('button', { name: /view year-by-year numbers/i }));
+    fireEvent.click(toggleBtn);
     const table = screen.getByRole('table');
     expect(within(table).getByText(/Loss of ₹3\.10 L/i)).toBeInTheDocument();
     expect(within(table).getByText(/Loss of ₹22\.60 L/i)).toBeInTheDocument();
@@ -126,7 +143,7 @@ describe('Dashboard UI integration', () => {
     expect(screen.getByText('FY 2021-22 – FY 2022-23')).toBeInTheDocument();
     expect(screen.getAllByText(/₹82\.00 L/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Riya Sen/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Acme Robotics Private Limited started reporting/i)).toBeInTheDocument();
+    expect(screen.getByText(/Acme Robotics Private Limited began reporting/i)).toBeInTheDocument();
     expect(screen.queryByText(/Internal fictional fixture note/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Tarangini Packaging/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Meera Joshi/i)).not.toBeInTheDocument();
@@ -142,7 +159,7 @@ describe('Dashboard UI integration', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: /Tarangini Packaging Private Limited/i });
 
-    const issuesHeading = screen.getByRole('heading', { name: /^Things to Check$/i });
+    const issuesHeading = screen.getByRole('heading', { name: /^Things to Check/i });
     const issuesSection = issuesHeading.closest('section')!;
     fireEvent.click(
       within(issuesSection).getByRole('button', { name: /FY 2023-24 revenue is unusually low/i })
@@ -150,8 +167,19 @@ describe('Dashboard UI integration', () => {
     expect(within(issuesSection).getByText(/What we found:/i)).toBeInTheDocument();
     expect(within(issuesSection).getByText(/What we did:/i)).toBeInTheDocument();
 
+    // Expand revised accounts item and verify both original & revised filing details
+    fireEvent.click(
+      within(issuesSection).getByRole('button', { name: /Revised accounts were filed for FY 2021-22/i })
+    );
+    expect(within(issuesSection).getAllByText(/Original filing \(S1166\)/i).length).toBeGreaterThan(0);
+    expect(within(issuesSection).getAllByText(/Revised filing \(S1171\)/i).length).toBeGreaterThan(0);
+    expect(within(issuesSection).getByText(/Kept for audit/i)).toBeInTheDocument();
+    expect(within(issuesSection).getByText(/Used in financial view/i)).toBeInTheDocument();
+
     fireEvent.click(within(issuesSection).getByRole('button', { name: /view company filings/i }));
     expect(within(issuesSection).getAllByText('S1081', { selector: 'td' })).toHaveLength(2);
+    expect(within(issuesSection).getByText('Used (Revised)')).toBeInTheDocument();
+    expect(within(issuesSection).getByText('Original (Audit only)')).toBeInTheDocument();
   });
 
   it('rejects non-json and invalid json uploads without breaking the active dashboard', async () => {

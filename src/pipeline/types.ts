@@ -256,6 +256,18 @@ export type AnomalyCategory =
   | 'unusual-movement'
   | 'negative-profit';
 
+export interface AnomalyRevisionDetails {
+  financialYear: string;
+  originalId: string | null;
+  originalFiledDate: string | null;
+  originalRevenueInr: number | null;
+  originalProfitInr: number | null;
+  revisedId: string | null;
+  revisedFiledDate: string | null;
+  revisedRevenueInr: number | null;
+  revisedProfitInr: number | null;
+}
+
 export interface AnomalyItem {
   id: string;
   category: AnomalyCategory;
@@ -266,6 +278,7 @@ export interface AnomalyItem {
   whatHappened: string;
   howHandled: string;
   whyHandled: string;
+  revisionDetails?: AnomalyRevisionDetails;
 }
 
 export interface NarrativeResult {

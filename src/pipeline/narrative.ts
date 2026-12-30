@@ -8,8 +8,9 @@ import type {
 } from './types';
 
 /**
- * Generates a short, connected, plain-English business story strictly from the loaded dataset.
- * Never invents reasons for business changes or modifies reported figures.
+ * Generates a cohesive, plain-English business story strictly from reported figures and events.
+ * Keeps data-quality reasoning out of the story (those belong in "Things to Check")
+ * and never invents explanations for financial changes.
  */
 export function buildNarrative(params: {
   companyName: string;
@@ -41,10 +42,10 @@ export function buildNarrative(params: {
         : `${companyName} — FY ${first.financialYear} to FY ${latest.financialYear}`;
   }
 
-  // Build connected chronological story paragraph
+  // Build connected chronological business story (no data-quality issue reasoning here)
   if (financials.recordedYearsCount === 0) {
     sentences.push(
-      `${companyName} has no reported accounts in this file, so revenue and profit trends cannot be summarized yet.`
+      `${companyName} has no reported accounts in this file, so its revenue and profit journey cannot be summarized yet.`
     );
     if (timeline.events.length > 0) {
       sentences.push(
@@ -52,94 +53,127 @@ export function buildNarrative(params: {
       );
     }
   } else if (first && latest) {
-    // 1. Opening sentence: incorporation + first year result
-    const incorp = timeline.events.find((e) => e.type === 'incorporation');
-    const firstProfit = formatProfitOrLoss(first.profitInr, unit);
-    if (firstProfit.kind === 'loss') {
+    const firstPl = formatProfitOrLoss(first.profitInr, unit);
+    const firstRev = formatMoney(first.revenueInr, unit);
+
+    // 1. Opening sentence: starting point & first result
+    if (first.financialYear === latest.financialYear) {
+      const plPhrase =
+        firstPl.kind === 'loss'
+          ? `a loss of ${firstPl.amount}`
+          : firstPl.kind === 'profit'
+            ? `a profit of ${firstPl.amount}`
+            : firstPl.combined;
       sentences.push(
-        `${companyName} started reporting its accounts in FY ${first.financialYear}${first.isPartialYear && incorp ? ' (a partial first year)' : ''} with a loss of ${firstProfit.amount}.`
-      );
-    } else if (firstProfit.kind === 'profit') {
-      sentences.push(
-        `${companyName} started reporting its accounts in FY ${first.financialYear}${first.isPartialYear && incorp ? ' (a partial first year)' : ''} with revenue of ${formatMoney(first.revenueInr, unit)} and a profit of ${firstProfit.amount}.`
+        `${companyName} has reported accounts for FY ${first.financialYear}, showing revenue of ${firstRev} and ${plPhrase}.`
       );
     } else {
+      const partialClause = first.isPartialYear ? ' in a partial first year' : '';
+      const firstResult =
+        firstPl.kind === 'loss'
+          ? `a loss of ${firstPl.amount}`
+          : firstPl.kind === 'profit'
+            ? `a profit of ${firstPl.amount}`
+            : firstPl.combined;
       sentences.push(
-        `${companyName} first reported accounts for FY ${first.financialYear} with revenue of ${formatMoney(first.revenueInr, unit)}.`
+        `${companyName} began reporting accounts in FY ${first.financialYear}${partialClause}, recording ${firstRev} in revenue and ${firstResult}.`
       );
-    }
 
-    // 2. Subsequent key turns (losses, turnarounds, missing years) — skip first and latest
-    const middleEvents: string[] = [];
-    for (let i = 1; i < financials.years.length; i++) {
-      const y = financials.years[i]!;
-      const isLast = y.financialYear === latest.financialYear;
+      // 2. Describe revenue & profitability trajectory across recorded years (excluding flagged years from trend claim)
+      const reliableYears = financials.years.filter(
+        (y) => !y.isMissing && !unitFlaggedYears.has(y.financialYear) && y.revenueInr !== null
+      );
 
-      if (y.isMissing) {
-        middleEvents.push(`accounts for FY ${y.financialYear} were not found`);
-        continue;
+      const turns: string[] = [];
+      for (let i = 1; i < financials.years.length; i++) {
+        const y = financials.years[i]!;
+        if (y.isMissing) continue;
+        if (y.financialYear === latest.financialYear && y.profitChange.type !== 'swing-to-loss') {
+          continue;
+        }
+        if (y.profitChange.type === 'turnaround') {
+          const pl = formatProfitOrLoss(y.profitInr, unit);
+          turns.push(`turned profitable in FY ${y.financialYear} (${pl.amount})`);
+        } else if (y.profitChange.type === 'swing-to-loss') {
+          const pl = formatProfitOrLoss(y.profitInr, unit);
+          turns.push(`reported a loss of ${pl.amount} in FY ${y.financialYear}`);
+        }
       }
 
-      if (y.profitChange.type === 'turnaround' && !isLast) {
-        middleEvents.push(`it returned to profit in FY ${y.financialYear}`);
-      } else if (y.profitChange.type === 'swing-to-loss') {
-        const lossDisp = formatProfitOrLoss(y.profitInr, unit);
-        middleEvents.push(
-          `it reported a ${lossDisp.kind === 'loss' ? `loss of ${lossDisp.amount}` : 'loss'} in FY ${y.financialYear}`
+      if (turns.length === 1) {
+        sentences.push(`The company ${turns[0]}.`);
+      } else if (turns.length === 2) {
+        sentences.push(`It ${turns[0]}, before it ${turns[1]}.`);
+      } else if (turns.length >= 3) {
+        const lastTurn = turns.pop()!;
+        sentences.push(`Over the years, it ${turns.join(', ')}, and ${lastTurn}.`);
+      }
+
+      // Mention overall revenue movement strictly from earliest to latest reliable recorded figure
+      if (reliableYears.length >= 2) {
+        const earliest = reliableYears[0]!;
+        const lastReliable = reliableYears[reliableYears.length - 1]!;
+        if (
+          earliest.revenueInr !== null &&
+          lastReliable.revenueInr !== null &&
+          earliest.financialYear !== lastReliable.financialYear
+        ) {
+          const direction =
+            lastReliable.revenueInr > earliest.revenueInr
+              ? 'rose from'
+              : lastReliable.revenueInr < earliest.revenueInr
+                ? 'declined from'
+                : 'remained steady at';
+          if (direction === 'remained steady at') {
+            sentences.push(
+              `Reported revenue ${direction} ${formatMoney(lastReliable.revenueInr, unit)} by FY ${lastReliable.financialYear}.`
+            );
+          } else {
+            sentences.push(
+              `Across its recorded accounts, revenue ${direction} ${formatMoney(earliest.revenueInr, unit)} in FY ${earliest.financialYear} to ${formatMoney(lastReliable.revenueInr, unit)} in FY ${lastReliable.financialYear}.`
+            );
+          }
+        }
+      }
+
+      // 3. Key business milestones supported by filings (factual only — no invented explanations)
+      const milestoneParts: string[] = [];
+      const allotment = timeline.events.find((e) => e.type === 'share_allotment');
+      if (allotment && allotment.amountInr !== null) {
+        milestoneParts.push(`raised ${formatMoney(allotment.amountInr, unit)} through a share allotment`);
+      }
+      if (timeline.shareholderHistory.length >= 2) {
+        const sFirst = timeline.shareholderHistory[0]!;
+        const sLast = timeline.shareholderHistory[timeline.shareholderHistory.length - 1]!;
+        if (sLast.count !== sFirst.count) {
+          milestoneParts.push(
+            `expanded its recorded shareholder base from ${sFirst.count} to ${sLast.count}`
+          );
+        }
+      }
+      const latestBoardChange = [...timeline.events]
+        .reverse()
+        .find((e) => e.type === 'director_joined' || e.type === 'director_left');
+      if (latestBoardChange && timeline.currentDirectors.length > 0) {
+        milestoneParts.push(
+          `recorded board changes leading to its current directors (${timeline.currentDirectors.join(' and ')})`
         );
       }
-    }
 
-    if (middleEvents.length === 1) {
-      sentences.push(`Later, ${middleEvents[0]}.`);
-    } else if (middleEvents.length === 2) {
-      sentences.push(`Over the following years, ${middleEvents[0]}, and ${middleEvents[1]}.`);
-    } else if (middleEvents.length >= 3) {
-      const last = middleEvents.pop()!;
-      sentences.push(`Over the following years, ${middleEvents.join(', ')}, and ${last}.`);
-    }
-
-    // 3. Notable business events (share allotment, shareholder change) — factual only
-    const allotment = timeline.events.find((e) => e.type === 'share_allotment');
-    if (allotment && allotment.amountInr !== null) {
-      sentences.push(
-        `The company also raised ${formatMoney(allotment.amountInr, unit)} through a share allotment.`
-      );
-    }
-
-    if (timeline.shareholderHistory.length >= 2) {
-      const sFirst = timeline.shareholderHistory[0]!;
-      const sLast = timeline.shareholderHistory[timeline.shareholderHistory.length - 1]!;
-      if (sLast.count !== sFirst.count) {
+      if (milestoneParts.length === 1) {
+        sentences.push(`During this period, the company also ${milestoneParts[0]}.`);
+      } else if (milestoneParts.length === 2) {
         sentences.push(
-          `Recorded shareholders moved from ${sFirst.count} in FY ${sFirst.financialYear} to ${sLast.count} in FY ${sLast.financialYear}.`
+          `During this period, the company ${milestoneParts[0]} and ${milestoneParts[1]}.`
+        );
+      } else if (milestoneParts.length >= 3) {
+        const lastPart = milestoneParts.pop()!;
+        sentences.push(
+          `During this period, the company ${milestoneParts.join(', ')}, and ${lastPart}.`
         );
       }
-    }
 
-    // 4. Flagged unusual figures & loan date conflicts
-    if (unitFlaggedYears.size > 0) {
-      const flaggedList = Array.from(unitFlaggedYears).join(', FY ');
-      const hasHigh = anomalies.some(
-        (a) => a.category === 'suspected-unit-error' && /unusually high/i.test(a.title)
-      );
-      const hasLow = anomalies.some(
-        (a) => a.category === 'suspected-unit-error' && /unusually low/i.test(a.title)
-      );
-      const descriptor = hasHigh && !hasLow ? 'unusually high' : hasLow && !hasHigh ? 'unusually low' : 'unusual';
-      sentences.push(
-        `Please note that the FY ${flaggedList} revenue figure looks ${descriptor} compared with surrounding years and should be checked before comparing it with the latest year.`
-      );
-    }
-
-    if (timeline.loanPairs.some((p) => p.hasChronologyConflict)) {
-      sentences.push(
-        `A loan repayment is also dated earlier than the loan registration, which needs verification.`
-      );
-    }
-
-    // 5. Latest reported position
-    if (first.financialYear !== latest.financialYear || latest.revenueInr !== null) {
+      // 4. Closing latest reported position
       const latestPl = formatProfitOrLoss(latest.profitInr, unit);
       const plPhrase =
         latestPl.kind === 'loss'
@@ -147,27 +181,23 @@ export function buildNarrative(params: {
           : latestPl.kind === 'profit'
             ? `a profit of ${latestPl.amount}`
             : latestPl.combined;
+      const marginClause =
+        latest.netMarginPercent !== null && latestPl.kind === 'profit'
+          ? ` (${latest.netMarginPercent.toFixed(1)}% of revenue)`
+          : '';
       sentences.push(
-        `The latest reported accounts (FY ${latest.financialYear}) show revenue of ${formatMoney(latest.revenueInr, unit)} and ${plPhrase}.`
+        `In its latest reported accounts (FY ${latest.financialYear}), revenue stood at ${formatMoney(latest.revenueInr, unit)} with ${plPhrase}${marginClause}.`
       );
     }
   }
 
   const storyParagraph = sentences.join(' ');
 
-  // Concise supporting takeaways (used for optional reference / tests)
+  // Concise factual takeaways
   if (latest && latest.revenueInr !== null) {
     const pl = formatProfitOrLoss(latest.profitInr, unit);
     takeaways.push(
       `Latest reported accounts (FY ${latest.financialYear}): ${formatMoney(latest.revenueInr, unit)} revenue, ${pl.label.toLowerCase()} ${pl.amount}.`
-    );
-  }
-  if (financials.missingYears.length > 0) {
-    takeaways.push(`Accounts for FY ${financials.missingYears.join(', FY ')} were not found.`);
-  }
-  if (unitFlaggedYears.size > 0) {
-    takeaways.push(
-      `FY ${Array.from(unitFlaggedYears).join(', FY ')} shows an unusual revenue figure — possible mistake in financial units.`
     );
   }
 
@@ -193,8 +223,9 @@ export function buildNarrative(params: {
     }
 
     if (y.revision) {
-      const revId = y.revision.revised.id ? ` (${y.revision.revised.id})` : '';
-      clauses.push(`uses the company’s revised filing${revId}`);
+      const origId = y.revision.original.id ?? 'original';
+      const revId = y.revision.revised.id ?? 'revised';
+      clauses.push(`uses revised filing ${revId} (original ${origId} kept for audit)`);
     }
 
     if (y.revenueChange.type === 'non-consecutive' && y.revenueChange.previousFinancialYear) {
@@ -202,7 +233,7 @@ export function buildNarrative(params: {
     }
 
     if (unitFlaggedYears.has(y.financialYear)) {
-      clauses.push('unusual figure that should be checked against the reported units');
+      clauses.push('unusual figure flagged under Things to Check');
     }
 
     if (clauses.length === 0) {
