@@ -48,14 +48,14 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+        <div className="flex shrink-0 flex-wrap items-start gap-2 sm:gap-3">
+          <label className="flex h-8 items-center gap-2 text-xs font-medium text-slate-600">
             <span>Unit</span>
             <select
               aria-label="Display financial unit"
               value={unit}
               onChange={(e) => onUnitChange(e.target.value as DisplayUnit)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             >
               {(Object.keys(DISPLAY_UNIT_LABELS) as DisplayUnit[]).map((u) => (
                 <option key={u} value={u}>
@@ -66,7 +66,7 @@ export function HeaderBar({
           </label>
 
           {/* 1-step direct file picker */}
-          <div className="flex flex-col items-start sm:items-end">
+          <div className="flex flex-col items-start">
             <input
               ref={fileInputRef}
               type="file"
@@ -82,12 +82,12 @@ export function HeaderBar({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-900 px-3 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
             >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Upload Filings
             </button>
-            <span className="mt-0.5 text-[10px] text-slate-500">
+            <span className="mt-1 whitespace-nowrap text-[10px] leading-tight text-slate-500">
               Only .json files allowed for now
             </span>
           </div>
@@ -97,9 +97,9 @@ export function HeaderBar({
               type="button"
               onClick={onResetToDefault}
               title="Reset to default filings file"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/20"
+              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/20"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Reset
             </button>
           )}
