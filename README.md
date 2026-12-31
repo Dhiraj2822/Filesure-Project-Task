@@ -61,6 +61,6 @@ npm test           # Run Vitest unit & integration suite
 npm run build      # Typecheck and build production bundle
 ```
 
-## Environment & Security
+## Live Application
 
-This application runs entirely client-side with **no backend, no AI API calls, and no API keys required**. The original sample dataset (`filings.json`) is read-only and never modified.
+[https://filesure-storytellings.netlify.app/](https://filesure-storytellings.netlify.app/)
